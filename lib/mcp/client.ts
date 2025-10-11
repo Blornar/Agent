@@ -76,8 +76,24 @@ export class AtlassianSseMcpAdapter implements McpAdapter {
       signal
     });
 
-    if (!response.ok || !response.body) {
-      throw new Error(`MCP request failed with status ${response.status}`);
+    if (!response.ok) {
+      let detail = '';
+      try {
+        detail = (await response.text()).trim();
+      } catch (error) {
+        // ignore body parsing failures when constructing error details
+      }
+
+      const needsAuthHelp = response.status === 401 || response.status === 403;
+      const baseMessage = needsAuthHelp
+        ? 'Jira authentication failed while contacting the MCP server. Use the Connect Jira dialog or configure MCP_REMOTE_AUTH before retrying.'
+        : `MCP request failed with status ${response.status}`;
+
+      throw new Error(detail ? `${baseMessage} ${detail}` : baseMessage);
+    }
+
+    if (!response.body) {
+      throw new Error('MCP response did not include a body.');
     }
 
     const reader = response.body.getReader();
