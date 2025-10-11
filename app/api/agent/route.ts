@@ -7,6 +7,7 @@ import type {
 } from 'openai/resources/chat/completions';
 import { getOpenAIClient } from '@/lib/openai/client';
 import { getTools, invokeTool } from '@/lib/tools';
+import { getJiraCredentials } from '@/lib/jira/credentials';
 import { rateLimit } from '@/lib/rate-limit';
 import { logRequest } from '@/lib/logger';
 import type { AgentStreamEvent, ProposalChange } from '@/lib/types';
@@ -76,6 +77,10 @@ export async function POST(request: NextRequest) {
   }
 
   logRequest('agent:prompt', { ip, sessionId: parsed.sessionId });
+
+  const jiraCredentials = parsed.sessionId
+    ? getJiraCredentials(parsed.sessionId)
+    : undefined;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -208,7 +213,9 @@ export async function POST(request: NextRequest) {
             }
 
             try {
-              const result = await invokeTool(toolName, args);
+              const result = await invokeTool(toolName, args, {
+                jiraCredentials
+              });
               send({ type: 'tool-status', id: callId, name: toolName, status: 'succeeded' });
 
               if (toolName.startsWith('jira_plan')) {
