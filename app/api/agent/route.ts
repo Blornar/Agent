@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import type OpenAI from 'openai';
+import type { FunctionTool, Tool } from 'openai/resources/responses/responses';
 import { getOpenAIClient } from '@/lib/openai/client';
 import { getTools, invokeTool } from '@/lib/tools';
 import { rateLimit } from '@/lib/rate-limit';
@@ -109,13 +109,12 @@ export async function POST(request: NextRequest) {
           { role: 'user', content: [{ type: 'text', text: parsed.prompt }] }
         ];
 
-        const toolDefinitions = tools.map((tool): OpenAI.Beta.Responses.Tool => ({
+        const toolDefinitions: Tool[] = tools.map((tool): FunctionTool => ({
           type: 'function',
-          function: {
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.jsonSchema as OpenAI.Beta.Responses.FunctionTool['function']['parameters']
-          }
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.jsonSchema as FunctionTool['parameters'],
+          strict: true
         }));
 
         let iterations = 0;
