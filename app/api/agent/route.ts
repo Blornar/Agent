@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
           }
 
           for (const call of toolCalls) {
-            if (!call.function) {
+            if (call.type !== 'function' || !call.function) {
               continue;
             }
 
