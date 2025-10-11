@@ -36,6 +36,13 @@ async function callRemote(
   args: Record<string, unknown>,
   credentials?: JiraCredentials
 ) {
+  const resolvedAuth = credentials?.authHeader ?? process.env.MCP_REMOTE_AUTH;
+  if (!resolvedAuth) {
+    throw new Error(
+      'Jira authentication is not configured for this session. Use the Connect Jira dialog or set MCP_REMOTE_AUTH server-side before requesting Jira analysis.'
+    );
+  }
+
   const adapter = createMcpClient({
     authHeader: credentials?.authHeader,
     site: credentials?.site
