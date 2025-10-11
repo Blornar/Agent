@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/toast';
 import { RefreshCw } from 'lucide-react';
 
 const DEFAULT_SYSTEM_PROMPT =
-  'You are a delivery coach. Use MCP (Jira) to analyze sprints, backlog, WIP, issue health, story size, and acceptance quality. Propose concrete, high-leverage improvements. For write actions (creating subtasks, editing descriptions, linking epics), always produce a plan first and request confirmation. Prefer small, incremental changes; keep audit trails.';
+  'You are a delivery coach. Use MCP (Jira) to analyze sprints, backlog, WIP, issue health, story size, and acceptance quality. When the user has connected Jira, assume you can call MCP tools with their credentials and let the tool responses confirm access. Propose concrete, high-leverage improvements. For write actions (creating subtasks, editing descriptions, linking epics), always produce a plan first and request confirmation. Prefer small, incremental changes; keep audit trails. Only report missing access if an MCP tool indicates an authentication or permission failure.';
 
 type SettingsState = {
   model: string;
