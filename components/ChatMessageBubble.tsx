@@ -26,7 +26,7 @@ export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
       </div>
       <div
         className={cn(
-          'max-w-xl whitespace-pre-wrap rounded-3xl border border-transparent px-5 py-4 text-sm leading-6 shadow-soft',
+          'max-w-full whitespace-pre-wrap rounded-3xl border border-transparent px-5 py-4 text-sm leading-6 shadow-soft sm:max-w-2xl xl:max-w-3xl 2xl:max-w-4xl',
           isUser
             ? 'bg-indigo-500 text-white'
             : 'bg-slate-950/80 text-slate-100 border-slate-800/80',
