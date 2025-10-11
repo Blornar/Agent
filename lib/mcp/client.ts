@@ -26,7 +26,8 @@ export interface McpAdapter {
 export class AtlassianSseMcpAdapter implements McpAdapter {
   constructor(
     private readonly endpoint: string,
-    private readonly authHeader?: string
+    private readonly authHeader?: string,
+    private readonly site?: string
   ) {
     if (!endpoint) {
       throw new Error('MCP endpoint is required for the Atlassian SSE adapter.');
@@ -68,7 +69,8 @@ export class AtlassianSseMcpAdapter implements McpAdapter {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        ...(this.authHeader ? { Authorization: this.authHeader } : {})
+        ...(this.authHeader ? { Authorization: this.authHeader } : {}),
+        ...(this.site ? { 'Atlassian-Domain': this.site } : {})
       },
       body: JSON.stringify(body),
       signal
@@ -201,12 +203,14 @@ export interface CreateMcpClientOptions {
   endpoint?: string;
   mode?: string;
   authHeader?: string;
+  site?: string;
 }
 
 export function createMcpClient(options: CreateMcpClientOptions = {}): McpAdapter {
   const mode = (options.mode ?? process.env.MCP_MODE ?? 'atlassian').toLowerCase();
   const endpoint = options.endpoint ?? process.env.MCP_ENDPOINT;
   const token = options.authHeader ?? process.env.MCP_REMOTE_AUTH;
+  const site = options.site;
 
   if (!endpoint) {
     throw new Error(
@@ -224,5 +228,5 @@ export function createMcpClient(options: CreateMcpClientOptions = {}): McpAdapte
       : `Bearer ${token}`
     : undefined;
 
-  return new AtlassianSseMcpAdapter(endpoint, authHeader);
+  return new AtlassianSseMcpAdapter(endpoint, authHeader, site);
 }

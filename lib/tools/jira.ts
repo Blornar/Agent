@@ -36,7 +36,10 @@ async function callRemote(
   args: Record<string, unknown>,
   credentials?: JiraCredentials
 ) {
-  const adapter = createMcpClient({ authHeader: credentials?.authHeader });
+  const adapter = createMcpClient({
+    authHeader: credentials?.authHeader,
+    site: credentials?.site
+  });
   const tools = await adapter.listTools();
   const match = tools.find((tool) => tool.name.includes(toolHint));
   if (!match) {
