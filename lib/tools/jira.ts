@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
-import { createMcpClient, McpAdapter } from '@/lib/mcp/client';
-import type { ToolDefinition } from './index';
+import { createMcpClient } from '@/lib/mcp/client';
+import type { ToolDefinition, ToolInvocationContext } from './index';
+import type { JiraCredentials } from '@/lib/jira/credentials';
 
 const planSchema = z.object({
   goal: z
@@ -30,17 +31,12 @@ interface JiraPlanResult {
   }>;
 }
 
-let client: McpAdapter | undefined;
-
-async function getClient() {
-  if (!client) {
-    client = createMcpClient();
-  }
-  return client;
-}
-
-async function callRemote(toolHint: string, args: Record<string, unknown>) {
-  const adapter = await getClient();
+async function callRemote(
+  toolHint: string,
+  args: Record<string, unknown>,
+  credentials?: JiraCredentials
+) {
+  const adapter = createMcpClient({ authHeader: credentials?.authHeader });
   const tools = await adapter.listTools();
   const match = tools.find((tool) => tool.name.includes(toolHint));
   if (!match) {
@@ -49,11 +45,18 @@ async function callRemote(toolHint: string, args: Record<string, unknown>) {
   return adapter.callTool(match.name, args);
 }
 
-async function planJiraChanges(input: JiraPlanInput): Promise<JiraPlanResult> {
-  const response = await callRemote('plan', {
-    goal: input.goal,
-    dryRun: input.dryRun
-  });
+async function planJiraChanges(
+  input: JiraPlanInput,
+  context: ToolInvocationContext
+): Promise<JiraPlanResult> {
+  const response = await callRemote(
+    'plan',
+    {
+      goal: input.goal,
+      dryRun: input.dryRun
+    },
+    context.jiraCredentials
+  );
 
   if (!response || typeof response !== 'object') {
     throw new Error('Unexpected response from Jira MCP plan tool.');
@@ -71,16 +74,23 @@ async function planJiraChanges(input: JiraPlanInput): Promise<JiraPlanResult> {
   };
 }
 
-async function applyJiraChanges(input: JiraApplyInput) {
+async function applyJiraChanges(
+  input: JiraApplyInput,
+  context: ToolInvocationContext
+) {
   if (!input.confirm) {
     throw new Error('Confirmation is required before applying Jira changes.');
   }
 
-  const response = await callRemote('apply', {
-    proposalId: input.proposalId,
-    changes: input.changes,
-    dryRun: false
-  });
+  const response = await callRemote(
+    'apply',
+    {
+      proposalId: input.proposalId,
+      changes: input.changes,
+      dryRun: false
+    },
+    context.jiraCredentials
+  );
   return response;
 }
 
@@ -102,7 +112,7 @@ export const jiraToolset: ToolDefinition[] = [
       },
       required: ['goal']
     },
-    handler: (input) => planJiraChanges(input as JiraPlanInput)
+    handler: (input, context) => planJiraChanges(input as JiraPlanInput, context)
   },
   {
     name: 'jira_apply_planned_changes',
@@ -129,6 +139,6 @@ export const jiraToolset: ToolDefinition[] = [
       },
       required: ['proposalId', 'changes', 'confirm']
     },
-    handler: (input) => applyJiraChanges(input as JiraApplyInput)
+    handler: (input, context) => applyJiraChanges(input as JiraApplyInput, context)
   }
 ];

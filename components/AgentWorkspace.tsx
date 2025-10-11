@@ -28,6 +28,13 @@ type SettingsState = {
   mcpMode: string;
 };
 
+type JiraStatusState = {
+  connected: boolean;
+  site: string | null;
+  email: string | null;
+  connectedAt?: number;
+};
+
 export function AgentWorkspace() {
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [tools, setTools] = React.useState<ToolInvocationStatus[]>([]);
@@ -41,12 +48,146 @@ export function AgentWorkspace() {
   });
   const [isStreaming, setIsStreaming] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [jiraDialogOpen, setJiraDialogOpen] = React.useState(false);
+  const [jiraStatus, setJiraStatus] = React.useState<JiraStatusState>({
+    connected: false,
+    site: null,
+    email: null
+  });
+  const [isSavingJira, setIsSavingJira] = React.useState(false);
+  const [isDisconnectingJira, setIsDisconnectingJira] = React.useState(false);
+  const [jiraError, setJiraError] = React.useState<string | null>(null);
   const { toast } = useToast();
 
   const sortedMessages = React.useMemo(
     () => [...messages].sort((a, b) => a.createdAt - b.createdAt),
     [messages]
   );
+
+  const refreshJiraStatus = React.useCallback(async () => {
+    try {
+      const response = await fetch(`/api/jira/credentials?sessionId=${sessionId}`, {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 400) {
+          setJiraStatus({ connected: false, site: null, email: null });
+          return;
+        }
+        const message = await response.text();
+        throw new Error(message || 'Failed to load Jira connection status.');
+      }
+      const data = await response.json();
+      setJiraStatus({
+        connected: Boolean(data.connected),
+        site: data.site ?? null,
+        email: data.email ?? null,
+        connectedAt: typeof data.connectedAt === 'number' ? data.connectedAt : undefined
+      });
+    } catch (error) {
+      console.error('Failed to fetch Jira status', error);
+    }
+  }, [sessionId]);
+
+  React.useEffect(() => {
+    refreshJiraStatus();
+  }, [refreshJiraStatus]);
+
+  React.useEffect(() => {
+    if (!jiraDialogOpen) {
+      setJiraError(null);
+    }
+  }, [jiraDialogOpen]);
+
+  const handleJiraConnect = React.useCallback(
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const formData = new FormData(event.currentTarget);
+      const site = String(formData.get('site') ?? '').trim();
+      const email = String(formData.get('email') ?? '').trim();
+      const apiToken = String(formData.get('apiToken') ?? '').trim();
+      const authToken = String(formData.get('authToken') ?? '').trim();
+
+      if (!authToken && (!email || !apiToken)) {
+        setJiraError('Provide an auth token or a Jira API token with email.');
+        return;
+      }
+
+      setIsSavingJira(true);
+      setJiraError(null);
+
+      try {
+        const payload: Record<string, unknown> = { sessionId };
+        if (site) payload.site = site;
+        if (authToken) {
+          payload.authToken = authToken;
+        } else {
+          payload.email = email;
+          payload.apiToken = apiToken;
+        }
+
+        const response = await fetch('/api/jira/credentials', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          const message = await response.text();
+          throw new Error(message || 'Unable to connect to Jira.');
+        }
+
+        await refreshJiraStatus();
+        setJiraDialogOpen(false);
+        toast({
+          title: 'Jira connected',
+          description: 'Your Jira login is now available to the coach for this session.',
+          variant: 'success'
+        });
+        event.currentTarget.reset();
+      } catch (error) {
+        console.error(error);
+        setJiraError((error as Error).message);
+      } finally {
+        setIsSavingJira(false);
+      }
+    },
+    [refreshJiraStatus, sessionId, toast]
+  );
+
+  const handleJiraDisconnect = React.useCallback(async () => {
+    if (!jiraStatus.connected) {
+      setJiraDialogOpen(false);
+      return;
+    }
+
+    setIsDisconnectingJira(true);
+    setJiraError(null);
+
+    try {
+      const response = await fetch(`/api/jira/credentials?sessionId=${sessionId}`, {
+        method: 'DELETE'
+      });
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || 'Unable to disconnect Jira.');
+      }
+
+      await refreshJiraStatus();
+      setJiraDialogOpen(false);
+      toast({
+        title: 'Jira disconnected',
+        description: 'The coach no longer has access to your Jira workspace.',
+        variant: 'success'
+      });
+    } catch (error) {
+      console.error(error);
+      setJiraError((error as Error).message);
+    } finally {
+      setIsDisconnectingJira(false);
+    }
+  }, [jiraStatus.connected, refreshJiraStatus, sessionId, toast]);
 
   const handleStream = React.useCallback(
     async (response: Response) => {
@@ -279,7 +420,12 @@ export function AgentWorkspace() {
     <main className="relative isolate flex min-h-0 flex-1 flex-col">
       <div className="absolute inset-0 -z-10 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950" aria-hidden="true" />
       <div className="relative mx-auto flex w-full max-w-screen-xl flex-1 flex-col gap-8 px-4 py-10 sm:px-6 lg:px-10 lg:py-14 xl:max-w-7xl 2xl:max-w-screen-2xl">
-        <Header onOpenSettings={() => setSettingsOpen(true)} />
+        <Header
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenJiraConnect={() => setJiraDialogOpen(true)}
+          jiraConnected={jiraStatus.connected}
+          jiraSite={jiraStatus.site}
+        />
         <section className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Chat messages={sortedMessages} tools={tools} isStreaming={isStreaming} onSend={handleSend} />
           <div className="flex flex-col gap-6">
@@ -326,6 +472,115 @@ export function AgentWorkspace() {
           </div>
         </section>
       </div>
+      <Dialog open={jiraDialogOpen} onOpenChange={setJiraDialogOpen}>
+        <DialogContent className="bg-slate-900">
+          <DialogHeader>
+            <DialogTitle>Connect Jira</DialogTitle>
+            <DialogDescription>
+              Authenticate with Jira so the coach can call MCP tools using your access. Credentials stay on the
+              server for this browser session only.
+            </DialogDescription>
+          </DialogHeader>
+          {jiraStatus.connected ? (
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+              Connected since{' '}
+              {jiraStatus.connectedAt
+                ? new Date(jiraStatus.connectedAt).toLocaleString()
+                : 'this session'}
+              . Use Disconnect to revoke access.
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-700 bg-slate-800/60 px-4 py-3 text-sm text-slate-300">
+              Provide your Jira site, email, and API token or paste an Authorization header. Only one method is required.
+            </div>
+          )}
+          <form
+            key={`jira-${jiraStatus.connected}-${jiraStatus.site ?? ''}-${jiraStatus.email ?? ''}`}
+            className="space-y-4"
+            onSubmit={handleJiraConnect}
+          >
+            <div className="grid gap-2">
+              <label className="text-sm font-medium text-slate-200" htmlFor="jira-site">
+                Jira site (optional)
+              </label>
+              <Input
+                id="jira-site"
+                name="site"
+                placeholder="your-domain.atlassian.net"
+                defaultValue={jiraStatus.site ?? ''}
+              />
+              <p className="text-xs text-slate-500">
+                Used for labeling the connection and required by some remote MCP relays.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <label className="text-sm font-medium text-slate-200" htmlFor="jira-email">
+                Jira email
+              </label>
+              <Input
+                id="jira-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                defaultValue={jiraStatus.email ?? ''}
+              />
+            </div>
+            <div className="grid gap-2">
+              <label className="text-sm font-medium text-slate-200" htmlFor="jira-api-token">
+                API token
+              </label>
+              <Input
+                id="jira-api-token"
+                name="apiToken"
+                type="password"
+                placeholder="Paste Jira API token"
+              />
+              <p className="text-xs text-slate-500">
+                Generate a Jira API token and we&rsquo;ll encode it as Basic auth for MCP requests.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <label className="text-sm font-medium text-slate-200" htmlFor="jira-auth-token">
+                Custom auth header (optional)
+              </label>
+              <Input
+                id="jira-auth-token"
+                name="authToken"
+                type="text"
+                placeholder="Bearer eyJ..."
+              />
+              <p className="text-xs text-slate-500">
+                Provide a ready-to-use Authorization header (Bearer, Basic, etc.) if you already have one.
+              </p>
+            </div>
+            {jiraError ? <p className="text-sm text-rose-400">{jiraError}</p> : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setJiraDialogOpen(false)}
+                disabled={isSavingJira || isDisconnectingJira}
+              >
+                Cancel
+              </Button>
+              {jiraStatus.connected ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleJiraDisconnect}
+                  disabled={isDisconnectingJira || isSavingJira}
+                >
+                  {isDisconnectingJira ? 'Disconnecting…' : 'Disconnect'}
+                </Button>
+              ) : null}
+              <Button type="submit" disabled={isSavingJira}>
+                {isSavingJira ? 'Saving…' : 'Save connection'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="bg-slate-900">
           <DialogHeader>
