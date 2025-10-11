@@ -34,7 +34,7 @@ export function AgentWorkspace() {
   const [proposals, setProposals] = React.useState<ProposalChange[]>([]);
   const [sessionId] = React.useState(() => crypto.randomUUID());
   const [settings, setSettings] = React.useState<SettingsState>({
-    model: 'gpt-4.1-mini',
+    model: 'gpt-4o-mini',
     temperature: 0.2,
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     mcpMode: process.env.NEXT_PUBLIC_MCP_MODE ?? 'atlassian'
@@ -339,7 +339,7 @@ export function AgentWorkspace() {
               <label className="text-sm font-medium text-slate-200" htmlFor="model">
                 Model
               </label>
-              <Input id="model" name="model" defaultValue={settings.model} placeholder="gpt-4.1-mini" />
+              <Input id="model" name="model" defaultValue={settings.model} placeholder="gpt-4o-mini" />
             </div>
             <div className="grid gap-2">
               <label className="text-sm font-medium text-slate-200" htmlFor="temperature">

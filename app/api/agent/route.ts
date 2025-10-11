@@ -14,12 +14,14 @@ import type { AgentStreamEvent, ProposalChange } from '@/lib/types';
 const DEFAULT_SYSTEM_PROMPT =
   'You are a delivery coach. Use MCP (Jira) to analyze sprints, backlog, WIP, issue health, story size, and acceptance quality. Propose concrete, high-leverage improvements. For write actions (creating subtasks, editing descriptions, linking epics), always produce a plan first and request confirmation. Prefer small, incremental changes; keep audit trails.';
 
+const FALLBACK_MODEL = 'gpt-4o-mini';
+
 const requestSchema = z.object({
   prompt: z.string().min(1, 'Prompt is required'),
   sessionId: z.string().optional(),
   options: z
     .object({
-      model: z.string().default('gpt-4.1-mini'),
+      model: z.string().default(FALLBACK_MODEL),
       temperature: z.number().min(0).max(2).default(0.2),
       systemPrompt: z.string().default(DEFAULT_SYSTEM_PROMPT)
     })
@@ -27,6 +29,18 @@ const requestSchema = z.object({
     .optional(),
   approvePlan: z.boolean().optional()
 });
+
+function normalizeModel(model: string) {
+  const trimmed = model.trim();
+  if (trimmed.startsWith('gpt-4.1')) {
+    return {
+      model: FALLBACK_MODEL,
+      notice: `Model ${trimmed} is not supported with the current chat completions API. Falling back to ${FALLBACK_MODEL}.`
+    } as const;
+  }
+
+  return { model: trimmed, notice: undefined } as const;
+}
 
 function chunkText(text: string, size = 40) {
   const chunks: string[] = [];
@@ -73,7 +87,8 @@ export async function POST(request: NextRequest) {
       try {
         const tools = getTools();
         const openai = getOpenAIClient();
-        const model = parsed.options?.model ?? 'gpt-4.1-mini';
+        const requestedModel = parsed.options?.model ?? FALLBACK_MODEL;
+        const { model, notice: modelNotice } = normalizeModel(requestedModel);
         const temperature = parsed.options?.temperature ?? 0.2;
         const systemPrompt = parsed.options?.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
 
@@ -81,6 +96,15 @@ export async function POST(request: NextRequest) {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: parsed.prompt }
         ];
+
+        if (modelNotice) {
+          const noticeId = `assistant-${randomUUID()}`;
+          for (const chunk of chunkText(modelNotice)) {
+            send({ type: 'message', id: noticeId, role: 'assistant', delta: chunk, done: false });
+          }
+          send({ type: 'message', id: noticeId, role: 'assistant', delta: '', done: true });
+          conversation.push({ role: 'assistant', content: modelNotice });
+        }
 
         const toolDefinitions: ChatCompletionTool[] = tools.map((tool) => ({
           type: 'function',
