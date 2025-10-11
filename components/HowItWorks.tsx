@@ -26,15 +26,15 @@ const steps = [
 export function HowItWorks() {
   return (
     <Card className="shadow-soft">
-      <CardHeader>
+      <CardHeader className="p-4 pb-0 sm:p-6 sm:pb-0">
         <CardTitle>How it works</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-6 p-4 pt-3 sm:p-6 sm:pt-4">
         {steps.map((step, index) => {
           const Icon = step.icon;
           return (
-            <div key={step.title} className="flex gap-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-200">
+            <div key={step.title} className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-200">
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="space-y-1 text-sm text-slate-300">

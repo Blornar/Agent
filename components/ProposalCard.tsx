@@ -21,16 +21,18 @@ export function ProposalCard({ proposal, onApprove, onDismiss, onEdit }: Proposa
   const isApplied = proposal.status === 'applied';
 
   return (
-    <Card className="space-y-4 rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 shadow-soft">
-      <div className="flex items-start justify-between gap-4">
+    <Card className="space-y-4 rounded-2xl border border-slate-800/80 bg-slate-900/70 p-4 shadow-soft sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div>
           <p className="text-xs uppercase tracking-widest text-indigo-200/70">{proposal.issueKey ?? 'Jira'}</p>
           <h3 className="text-lg font-semibold text-slate-100">{proposal.title ?? proposal.summary}</h3>
           <p className="mt-1 text-sm leading-6 text-slate-400">{proposal.summary}</p>
         </div>
-        <Badge variant={confidenceVariant}>{confidenceLabel}</Badge>
+        <Badge variant={confidenceVariant} className="self-start">
+          {confidenceLabel}
+        </Badge>
       </div>
-      <div className="rounded-2xl border border-slate-800/70 bg-slate-950/60 p-4">
+      <div className="rounded-2xl border border-slate-800/70 bg-slate-950/60 p-3 sm:p-4">
         <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">Diff preview</p>
         <pre className="max-h-44 overflow-auto whitespace-pre-wrap text-xs leading-6 text-slate-300">
           {proposal.diff ?? proposal.details}

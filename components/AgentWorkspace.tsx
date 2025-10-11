@@ -280,7 +280,7 @@ export function AgentWorkspace() {
       <div className="absolute inset-0 -z-10 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950" aria-hidden="true" />
       <div className="relative mx-auto flex w-full max-w-screen-xl flex-1 flex-col gap-8 px-4 py-10 sm:px-6 lg:px-10 lg:py-14 xl:max-w-7xl 2xl:max-w-screen-2xl">
         <Header onOpenSettings={() => setSettingsOpen(true)} />
-        <section className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Chat messages={sortedMessages} tools={tools} isStreaming={isStreaming} onSend={handleSend} />
           <div className="flex flex-col gap-6">
             <Card className="shadow-soft">
