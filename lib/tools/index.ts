@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { weatherToolSchema, getWeather } from './weather';
+import { weatherToolSchema, getWeather, type WeatherToolInput } from './weather';
 import { jiraToolset } from './jira';
 
 export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
@@ -10,7 +10,7 @@ export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
   handler: (input: z.infer<TInput>) => Promise<unknown>;
 }
 
-const baseTools: ToolDefinition[] = [
+const baseTools = [
   {
     name: 'weather.checkForecast',
     description: 'Returns a friendly weather observation for a location',
@@ -23,9 +23,9 @@ const baseTools: ToolDefinition[] = [
       },
       required: ['location']
     },
-    handler: getWeather
+    handler: async (input) => getWeather(input as WeatherToolInput)
   }
-];
+] satisfies ToolDefinition[];
 
 export function getTools(): ToolDefinition[] {
   return [...baseTools, ...jiraToolset];

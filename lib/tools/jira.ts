@@ -102,7 +102,7 @@ export const jiraToolset: ToolDefinition[] = [
       },
       required: ['goal']
     },
-    handler: planJiraChanges
+    handler: (input) => planJiraChanges(input as JiraPlanInput)
   },
   {
     name: 'jira.applyPlannedChanges',
@@ -129,6 +129,6 @@ export const jiraToolset: ToolDefinition[] = [
       },
       required: ['proposalId', 'changes', 'confirm']
     },
-    handler: applyJiraChanges
+    handler: (input) => applyJiraChanges(input as JiraApplyInput)
   }
 ];

@@ -82,8 +82,9 @@ export class AtlassianSseMcpAdapter implements McpAdapter {
     const decoder = new TextDecoder();
     let result: any;
 
-    const parser = createParser((event) => {
-      if (event.type === 'event' && event.data) {
+    const parser = createParser({
+      onEvent(event) {
+        if (!event.data) return;
         const data = JSON.parse(event.data);
         if (data.error) {
           throw new Error(data.error.message || 'MCP error');
@@ -97,6 +98,8 @@ export class AtlassianSseMcpAdapter implements McpAdapter {
       if (done) break;
       parser.feed(decoder.decode(value, { stream: true }));
     }
+
+    parser.feed(decoder.decode());
 
     if (!result) {
       throw new Error('No result received from MCP.');
