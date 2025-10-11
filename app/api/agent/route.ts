@@ -249,6 +249,12 @@ export async function POST(request: NextRequest) {
                 status: 'failed',
                 detail: (error as Error).message
               });
+              const errorMessage = (error as Error).message || 'Tool invocation failed.';
+              conversation.push({
+                role: 'tool',
+                tool_call_id: callId,
+                content: JSON.stringify({ error: errorMessage })
+              });
               break;
             }
           }
