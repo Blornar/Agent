@@ -12,7 +12,7 @@ export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
 
 const baseTools = [
   {
-    name: 'weather.checkForecast',
+    name: 'weather_check_forecast',
     description: 'Returns a friendly weather observation for a location',
     schema: weatherToolSchema,
     jsonSchema: {

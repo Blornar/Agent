@@ -189,7 +189,7 @@ export async function POST(request: NextRequest) {
 
             const toolName = call.function.name;
 
-            if (toolName.startsWith('jira.apply') && parsed.approvePlan !== true) {
+            if (toolName.startsWith('jira_apply') && parsed.approvePlan !== true) {
               send({
                 type: 'tool-status',
                 id: call.id,
@@ -212,7 +212,7 @@ export async function POST(request: NextRequest) {
               const result = await invokeTool(toolName, args);
               send({ type: 'tool-status', id: callId, name: toolName, status: 'succeeded' });
 
-              if (toolName.startsWith('jira.plan')) {
+              if (toolName.startsWith('jira_plan')) {
                 const payload = result as { proposals?: ProposalChange[] };
                 if (Array.isArray(payload?.proposals)) {
                   for (const proposal of payload.proposals) {

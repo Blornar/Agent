@@ -1,3 +1,4 @@
+import * as React from 'react';
 import type { ToolInvocationStatus } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,11 @@ export function ToolChip({ tool }: ToolChipProps) {
     ) : (
       <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
     );
+  const label = React.useMemo(
+    () => tool.name.replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim(),
+    [tool.name]
+  );
+
   return (
     <Badge
       variant={status === 'failed' ? 'neutral' : status === 'succeeded' ? 'success' : 'default'}
@@ -28,7 +34,7 @@ export function ToolChip({ tool }: ToolChipProps) {
     >
       {icon}
       <span className="uppercase tracking-wide text-[0.65rem]">
-        {tool.name}
+        {label}
         {tool.detail ? ` · ${tool.detail}` : ''}
       </span>
     </Badge>

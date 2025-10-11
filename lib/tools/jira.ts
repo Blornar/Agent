@@ -86,7 +86,7 @@ async function applyJiraChanges(input: JiraApplyInput) {
 
 export const jiraToolset: ToolDefinition[] = [
   {
-    name: 'jira.planDeliveryImprovements',
+    name: 'jira_plan_delivery_improvements',
     description:
       'Analyzes Jira data via MCP to propose backlog refactors, sprint hygiene, and throughput improvements. Dry-run by default.',
     schema: planSchema,
@@ -105,7 +105,7 @@ export const jiraToolset: ToolDefinition[] = [
     handler: (input) => planJiraChanges(input as JiraPlanInput)
   },
   {
-    name: 'jira.applyPlannedChanges',
+    name: 'jira_apply_planned_changes',
     description: 'Applies a previously planned Jira change list after explicit confirmation.',
     schema: applySchema,
     jsonSchema: {
