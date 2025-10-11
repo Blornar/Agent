@@ -26,7 +26,7 @@ export interface McpAdapter {
 export class AtlassianSseMcpAdapter implements McpAdapter {
   constructor(
     private readonly endpoint: string,
-    private readonly token?: string
+    private readonly authHeader?: string
   ) {
     if (!endpoint) {
       throw new Error('MCP endpoint is required for the Atlassian SSE adapter.');
@@ -68,7 +68,7 @@ export class AtlassianSseMcpAdapter implements McpAdapter {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {})
+        ...(this.authHeader ? { Authorization: this.authHeader } : {})
       },
       body: JSON.stringify(body),
       signal
@@ -197,10 +197,16 @@ export class WsMcpAdapter implements McpAdapter {
   }
 }
 
-export function createMcpClient(): McpAdapter {
-  const mode = (process.env.MCP_MODE ?? 'atlassian').toLowerCase();
-  const endpoint = process.env.MCP_ENDPOINT;
-  const token = process.env.MCP_REMOTE_AUTH;
+export interface CreateMcpClientOptions {
+  endpoint?: string;
+  mode?: string;
+  authHeader?: string;
+}
+
+export function createMcpClient(options: CreateMcpClientOptions = {}): McpAdapter {
+  const mode = (options.mode ?? process.env.MCP_MODE ?? 'atlassian').toLowerCase();
+  const endpoint = options.endpoint ?? process.env.MCP_ENDPOINT;
+  const token = options.authHeader ?? process.env.MCP_REMOTE_AUTH;
 
   if (!endpoint) {
     throw new Error(
@@ -212,5 +218,11 @@ export function createMcpClient(): McpAdapter {
     return new WsMcpAdapter(endpoint);
   }
 
-  return new AtlassianSseMcpAdapter(endpoint, token);
+  const authHeader = token
+    ? token.startsWith('Bearer ') || token.startsWith('Basic ') || token.startsWith('ApiKey ')
+      ? token
+      : `Bearer ${token}`
+    : undefined;
+
+  return new AtlassianSseMcpAdapter(endpoint, authHeader);
 }
