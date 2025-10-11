@@ -18,10 +18,14 @@ export interface ToolInvocationStatus {
 
 export interface ProposalChange {
   id: string;
+  title?: string;
+  issueKey?: string;
   summary: string;
   details: string;
   approved?: boolean;
   status?: 'idle' | 'applying' | 'applied' | 'failed';
+  confidence?: 'low' | 'medium' | 'high';
+  diff?: string;
 }
 
 export type AgentStreamEvent =
