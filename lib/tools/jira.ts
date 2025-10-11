@@ -1,0 +1,134 @@
+import { randomUUID } from 'crypto';
+import { z } from 'zod';
+import { createMcpClient, McpAdapter } from '@/lib/mcp/client';
+import type { ToolDefinition } from './index';
+
+const planSchema = z.object({
+  goal: z
+    .string()
+    .describe('High level coaching question, e.g. "improve velocity" or "tidy backlog"'),
+  dryRun: z.boolean().default(true)
+});
+
+const applySchema = z.object({
+  proposalId: z.string().describe('Identifier returned from the planning phase'),
+  changes: z.array(z.record(z.string(), z.unknown())),
+  confirm: z.boolean().refine((value) => value, {
+    message: 'Confirmation is required for Jira mutations.'
+  })
+});
+
+export type JiraPlanInput = z.infer<typeof planSchema>;
+export type JiraApplyInput = z.infer<typeof applySchema>;
+
+interface JiraPlanResult {
+  proposals: Array<{
+    id: string;
+    summary: string;
+    details: string;
+    dryRun: boolean;
+  }>;
+}
+
+let client: McpAdapter | undefined;
+
+async function getClient() {
+  if (!client) {
+    client = createMcpClient();
+  }
+  return client;
+}
+
+async function callRemote(toolHint: string, args: Record<string, unknown>) {
+  const adapter = await getClient();
+  const tools = await adapter.listTools();
+  const match = tools.find((tool) => tool.name.includes(toolHint));
+  if (!match) {
+    throw new Error(`The Jira MCP server does not expose a tool matching ${toolHint}`);
+  }
+  return adapter.callTool(match.name, args);
+}
+
+async function planJiraChanges(input: JiraPlanInput): Promise<JiraPlanResult> {
+  const response = await callRemote('plan', {
+    goal: input.goal,
+    dryRun: input.dryRun
+  });
+
+  if (!response || typeof response !== 'object') {
+    throw new Error('Unexpected response from Jira MCP plan tool.');
+  }
+
+  return {
+    proposals: Array.isArray((response as any).proposals)
+      ? (response as any).proposals.map((proposal: any) => ({
+          id: String(proposal.id ?? randomUUID()),
+          summary: String(proposal.summary ?? 'Proposed change'),
+          details: String(proposal.details ?? 'No details provided.'),
+          dryRun: input.dryRun
+        }))
+      : []
+  };
+}
+
+async function applyJiraChanges(input: JiraApplyInput) {
+  if (!input.confirm) {
+    throw new Error('Confirmation is required before applying Jira changes.');
+  }
+
+  const response = await callRemote('apply', {
+    proposalId: input.proposalId,
+    changes: input.changes,
+    dryRun: false
+  });
+  return response;
+}
+
+export const jiraToolset: ToolDefinition[] = [
+  {
+    name: 'jira.planDeliveryImprovements',
+    description:
+      'Analyzes Jira data via MCP to propose backlog refactors, sprint hygiene, and throughput improvements. Dry-run by default.',
+    schema: planSchema,
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        goal: {
+          type: 'string',
+          description:
+            'High level coaching question, e.g. "improve velocity" or "tidy backlog"'
+        },
+        dryRun: { type: 'boolean', default: true }
+      },
+      required: ['goal']
+    },
+    handler: planJiraChanges
+  },
+  {
+    name: 'jira.applyPlannedChanges',
+    description: 'Applies a previously planned Jira change list after explicit confirmation.',
+    schema: applySchema,
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        proposalId: {
+          type: 'string',
+          description: 'Identifier returned from the planning phase'
+        },
+        changes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: true
+          }
+        },
+        confirm: {
+          type: 'boolean',
+          description: 'Must be true to execute Jira mutations'
+        }
+      },
+      required: ['proposalId', 'changes', 'confirm']
+    },
+    handler: applyJiraChanges
+  }
+];

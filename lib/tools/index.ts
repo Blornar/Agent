@@ -1,0 +1,42 @@
+import { z } from 'zod';
+import { weatherToolSchema, getWeather } from './weather';
+import { jiraToolset } from './jira';
+
+export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
+  name: string;
+  description: string;
+  schema: TInput;
+  jsonSchema: Record<string, unknown>;
+  handler: (input: z.infer<TInput>) => Promise<unknown>;
+}
+
+const baseTools: ToolDefinition[] = [
+  {
+    name: 'weather.checkForecast',
+    description: 'Returns a friendly weather observation for a location',
+    schema: weatherToolSchema,
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        location: { type: 'string', description: 'Location to fetch the weather for' },
+        unit: { type: 'string', enum: ['c', 'f'], default: 'c' }
+      },
+      required: ['location']
+    },
+    handler: getWeather
+  }
+];
+
+export function getTools(): ToolDefinition[] {
+  return [...baseTools, ...jiraToolset];
+}
+
+export async function invokeTool(name: string, input: unknown) {
+  const tools = getTools();
+  const tool = tools.find((item) => item.name === name);
+  if (!tool) {
+    throw new Error(`Unknown tool: ${name}`);
+  }
+  const parsed = tool.schema.parse(input);
+  return tool.handler(parsed);
+}
