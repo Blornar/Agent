@@ -70,7 +70,7 @@ export function Chat({ messages, tools, isStreaming, onSend }: ChatProps) {
           ))}
         </div>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-4">
         <div
           ref={scrollRef}
           className="flex-1 space-y-6 overflow-y-auto rounded-3xl border border-slate-800/60 bg-slate-950/60 p-6"

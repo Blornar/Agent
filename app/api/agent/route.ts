@@ -1,7 +1,10 @@
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import type { FunctionTool, Tool } from 'openai/resources/responses/responses';
+import type {
+  ChatCompletionMessageParam,
+  ChatCompletionTool
+} from 'openai/resources/chat/completions';
 import { getOpenAIClient } from '@/lib/openai/client';
 import { getTools, invokeTool } from '@/lib/tools';
 import { rateLimit } from '@/lib/rate-limit';
@@ -35,36 +38,6 @@ function chunkText(text: string, size = 40) {
 
 function serialize(event: AgentStreamEvent) {
   return `${JSON.stringify(event)}\n`;
-}
-
-function extractToolCalls(output: any[] | undefined) {
-  if (!output) return [] as Array<{ id: string; name: string; arguments: string }>;
-  const calls: Array<{ id: string; name: string; arguments: string }> = [];
-  for (const item of output) {
-    if (item.type === 'tool_call') {
-      const id = item.id ?? item.tool_call_id ?? item.call_id ?? randomUUID();
-      const name = item.name ?? item.tool_name ?? 'unknown';
-      const args =
-        typeof item.arguments === 'string'
-          ? item.arguments
-          : JSON.stringify(item.arguments ?? {});
-      calls.push({ id, name, arguments: args });
-    }
-    if (item.type === 'message') {
-      for (const part of item.content ?? []) {
-        if (part.type === 'tool_call') {
-          const id = part.id ?? part.tool_call_id ?? randomUUID();
-          const name = part.name ?? part.tool_name ?? 'unknown';
-          const args =
-            typeof part.arguments === 'string'
-              ? part.arguments
-              : JSON.stringify(part.arguments ?? {});
-          calls.push({ id, name, arguments: args });
-        }
-      }
-    }
-  }
-  return calls;
 }
 
 export async function POST(request: NextRequest) {
@@ -104,17 +77,18 @@ export async function POST(request: NextRequest) {
         const temperature = parsed.options?.temperature ?? 0.2;
         const systemPrompt = parsed.options?.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
 
-        const conversation: any[] = [
-          { role: 'system', content: [{ type: 'input_text', text: systemPrompt }] },
-          { role: 'user', content: [{ type: 'input_text', text: parsed.prompt }] }
+        const conversation: ChatCompletionMessageParam[] = [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: parsed.prompt }
         ];
 
-        const toolDefinitions: Tool[] = tools.map((tool): FunctionTool => ({
+        const toolDefinitions: ChatCompletionTool[] = tools.map((tool) => ({
           type: 'function',
-          name: tool.name,
-          description: tool.description,
-          parameters: tool.jsonSchema as FunctionTool['parameters'],
-          strict: true
+          function: {
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.jsonSchema
+          }
         }));
 
         let iterations = 0;
@@ -122,17 +96,46 @@ export async function POST(request: NextRequest) {
 
         while (iterations < 5) {
           iterations += 1;
-          const response = await openai.responses.create({
+          const completion = await openai.chat.completions.create({
             model,
-            input: conversation,
             temperature,
+            messages: conversation,
             tools: toolDefinitions,
+            tool_choice: 'auto',
             metadata: { sessionId: parsed.sessionId ?? 'anon' }
           });
 
-          const text = (response as any).output_text ?? '';
-          if (text) {
-            for (const chunk of chunkText(text)) {
+          const choice = completion.choices[0];
+          const message = choice.message;
+
+          const textParts = Array.isArray(message.content)
+            ? message.content
+                .filter((part) => part.type === 'text')
+                .map((part) => part.text)
+                .join('')
+            : message.content ?? '';
+
+          const normalizedToolCalls = message.tool_calls?.map((toolCall) => ({
+            ...toolCall,
+            id: toolCall.id ?? randomUUID()
+          }));
+
+          const assistantMessage: ChatCompletionMessageParam =
+            normalizedToolCalls && normalizedToolCalls.length > 0
+              ? {
+                  role: 'assistant',
+                  content: textParts,
+                  tool_calls: normalizedToolCalls
+                }
+              : {
+                  role: 'assistant',
+                  content: textParts
+                };
+
+          conversation.push(assistantMessage);
+
+          if (textParts) {
+            for (const chunk of chunkText(textParts)) {
               send({
                 type: 'message',
                 id: assistantMessageId,
@@ -143,7 +146,7 @@ export async function POST(request: NextRequest) {
             }
           }
 
-          const toolCalls = extractToolCalls((response as any).output);
+          const toolCalls = normalizedToolCalls ?? [];
           if (!toolCalls.length) {
             send({
               type: 'message',
@@ -156,29 +159,36 @@ export async function POST(request: NextRequest) {
           }
 
           for (const call of toolCalls) {
-            if (call.name.startsWith('jira.apply') && parsed.approvePlan !== true) {
+            if (!call.function) {
+              continue;
+            }
+
+            const toolName = call.function.name;
+
+            if (toolName.startsWith('jira.apply') && parsed.approvePlan !== true) {
               send({
                 type: 'tool-status',
                 id: call.id,
-                name: call.name,
+                name: toolName,
                 status: 'failed',
                 detail: 'Refused to apply Jira changes without explicit confirmation.'
               });
               continue;
             }
-            send({ type: 'tool-status', id: call.id, name: call.name, status: 'running' });
+            const callId = call.id;
+            send({ type: 'tool-status', id: callId, name: toolName, status: 'running' });
             let args: unknown;
             try {
-              args = JSON.parse(call.arguments ?? '{}');
+              args = JSON.parse(call.function.arguments ?? '{}');
             } catch (error) {
               args = {};
             }
 
             try {
-              const result = await invokeTool(call.name, args);
-              send({ type: 'tool-status', id: call.id, name: call.name, status: 'succeeded' });
+              const result = await invokeTool(toolName, args);
+              send({ type: 'tool-status', id: callId, name: toolName, status: 'succeeded' });
 
-              if (call.name.startsWith('jira.plan')) {
+              if (toolName.startsWith('jira.plan')) {
                 const payload = result as { proposals?: ProposalChange[] };
                 if (Array.isArray(payload?.proposals)) {
                   for (const proposal of payload.proposals) {
@@ -193,37 +203,29 @@ export async function POST(request: NextRequest) {
                 }
               }
 
-              conversation.push({
-                role: 'assistant',
-                content: [
-                  {
-                    type: 'tool_call',
-                    id: call.id,
-                    name: call.name,
-                    arguments: args
-                  }
-                ]
-              });
+              const toolResult =
+                typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+
               conversation.push({
                 role: 'tool',
-                content: [
-                  {
-                    type: 'tool_result',
-                    tool_use_id: call.id,
-                    output: result
-                  }
-                ]
+                tool_call_id: callId,
+                content: toolResult
               });
             } catch (error) {
               send({
                 type: 'tool-status',
-                id: call.id,
-                name: call.name,
+                id: callId,
+                name: toolName,
                 status: 'failed',
                 detail: (error as Error).message
               });
               break;
             }
+          }
+
+          if (toolCalls.length) {
+            assistantMessageId = `assistant-${randomUUID()}`;
+            continue;
           }
 
           assistantMessageId = `assistant-${randomUUID()}`;
