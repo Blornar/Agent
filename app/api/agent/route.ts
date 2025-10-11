@@ -125,8 +125,7 @@ export async function POST(request: NextRequest) {
             temperature,
             messages: conversation,
             tools: toolDefinitions,
-            tool_choice: 'auto',
-            metadata: { sessionId: parsed.sessionId ?? 'anon' }
+            tool_choice: 'auto'
           });
 
           const choice = completion.choices[0];
