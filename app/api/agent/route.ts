@@ -105,8 +105,8 @@ export async function POST(request: NextRequest) {
         const systemPrompt = parsed.options?.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
 
         const conversation: any[] = [
-          { role: 'system', content: [{ type: 'text', text: systemPrompt }] },
-          { role: 'user', content: [{ type: 'text', text: parsed.prompt }] }
+          { role: 'system', content: [{ type: 'input_text', text: systemPrompt }] },
+          { role: 'user', content: [{ type: 'input_text', text: parsed.prompt }] }
         ];
 
         const toolDefinitions: Tool[] = tools.map((tool): FunctionTool => ({
